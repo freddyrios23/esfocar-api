@@ -107,7 +107,7 @@ El servidor quedará disponible en:
 
 ## Endpoints disponibles
 
-La API permite gestionar módulos mediante las siguientes operaciones:
+### Módulos
 
 | Método | Endpoint | Descripción |
 |---|---|---|
@@ -117,15 +117,74 @@ La API permite gestionar módulos mediante las siguientes operaciones:
 | PUT | `/api/modulos/{id}` | Actualizar módulo |
 | DELETE | `/api/modulos/{id}` | Eliminar módulo |
 
-### Ejemplo de creación de módulo
+### Cuestionarios
 
-Solicitud POST:
+| Método | Endpoint | Descripción |
+|---|---|---|
+| GET | `/api/cuestionarios` | Listar cuestionarios con preguntas y alternativas |
+| GET | `/api/cuestionarios/{id}` | Consultar un cuestionario |
+| GET | `/api/cuestionarios/{id}/resolver` | Consultar preguntas y alternativas sin indicar la correcta |
+| GET | `/api/modulos/{moduloId}/cuestionarios` | Listar cuestionarios de un módulo |
+| POST | `/api/cuestionarios` | Crear un cuestionario |
+| PUT | `/api/cuestionarios/{id}` | Reemplazar los datos, preguntas y alternativas |
+| DELETE | `/api/cuestionarios/{id}` | Eliminar un cuestionario |
+
+### Intentos y resultados
+
+| Método | Endpoint | Descripción |
+|---|---|---|
+| POST | `/api/intentos` | Guardar las respuestas y calcular el resultado |
+| GET | `/api/resultados/usuario/{usuarioId}` | Consultar el historial de intentos |
+| GET | `/api/resultados/{intentoId}` | Consultar el resultado y las alternativas seleccionadas |
+| GET | `/api/resultados/cuestionario/{cuestionarioId}` | Consultar los intentos de un cuestionario propio (solo profesor) |
+
+Para registrar un intento, usa los IDs de pregunta y alternativa devueltos por `/api/cuestionarios/{id}/resolver`. El puntaje y el porcentaje los calcula el backend:
 
 ```json
 {
-  "nombre": "Formacion Institucional"
+  "usuarioId": 1,
+  "cuestionarioId": 1,
+  "respuestas": [
+    { "preguntaId": 1, "alternativaId": 2 },
+    { "preguntaId": 2, "alternativaId": 7 }
+  ]
 }
 ```
+
+La respuesta del POST contiene el puntaje, total de preguntas, porcentaje y fecha de realización. El detalle del resultado muestra las alternativas elegidas, pero no devuelve cuál era la correcta.
+
+Para crear un cuestionario, enviar JSON con `titulo`, `moduloId` y al menos una pregunta. Cada pregunta requiere exactamente cuatro alternativas e indicar una sola como correcta:
+
+```json
+{
+  "titulo": "Evaluación institucional",
+  "descripcion": "Cuestionario de introducción",
+  "moduloId": 1,
+  "preguntas": [
+    {
+      "enunciado": "¿Cuál es el objetivo del módulo?",
+      "alternativas": [
+        { "texto": "Opción A", "correcta": true },
+        { "texto": "Opción B", "correcta": false },
+        { "texto": "Opción C", "correcta": false },
+        { "texto": "Opción D", "correcta": false }
+      ]
+    }
+  ]
+}
+```
+
+### Autenticación y permisos
+
+Las rutas protegidas usan **HTTP Basic**. En Postman selecciona **Authorization → Basic Auth**, usa el correo como usuario y la contraseña original (se compara con su hash BCrypt). No se emite token; envía Basic Auth en cada solicitud protegida.
+
+- Públicos: `POST /api/auth/registro` y `POST /api/auth/login`. El registro público siempre asigna `ESTUDIANTE`.
+- Ambos roles: consultar módulos y cuestionarios, resolverlos y registrar intentos.
+- Solo `PROFESOR`: crear, modificar y eliminar módulos/cuestionarios; consultar resultados de cuestionarios propios.
+- Cada usuario puede consultar solo su propio historial. Un profesor también puede consultar el detalle de intentos en cuestionarios propios.
+- Los GET de cuestionarios, incluido `/resolver`, omiten `correcta`.
+
+El `usuarioId` de un intento debe coincidir con la cuenta Basic autenticada. Los cuestionarios nuevos quedan asociados al profesor que los crea. Los cuestionarios existentes se conservan sin propietario y no se pueden usar para consultar resultados de profesor hasta que se les asigne uno.
 
 ## Pruebas unitarias y cobertura
 
@@ -143,14 +202,9 @@ Para generar el reporte de cobertura mediante JaCoCo:
 target/site/jacoco/index.html
 ```
 
-### Resultados de las pruebas
+### Validación reciente
 
-- Pruebas ejecutadas: 17.
-- Pruebas exitosas: 17.
-- Pruebas fallidas: 0.
-- Errores: 0.
-- Cobertura de instrucciones: 91%.
-- Cobertura de ramas: 100%.
-
-**Resultado:** se supera el requisito mínimo de 80% de cobertura de pruebas.
+- `.\mvnw.cmd -DskipTests test-compile`: compilación exitosa.
+- Las pruebas unitarias de seguridad, módulos, autenticación, cuestionarios e intentos: 46 exitosas.
+- La prueba de carga del contexto requiere que `DB_URL`, `DB_USERNAME` y `DB_PASSWORD` estén configuradas para conectar con la base de datos.
 
